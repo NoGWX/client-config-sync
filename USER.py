@@ -1,5 +1,5 @@
-# SIG:e4cdcc328a3d8ac27167bad7412284d8b0947c1804ad5365cd7f4177bfa1b5c7
-donator = '\n==|0002710M|== \n \nLEGENDARY COMMANDER : \n\n-K W, -I P, -H W, D M M \n\n\n\n\nASCENDED COMMANDER : \n\nRZ, NMS, NH, MDB, JS, JA, FC, RB, VR, MDG, RH, PLC, FOX, SN, OYI, \nWG, ES, MQ, RD, BK, NK, TT, AC, RP, IV, JX, RS, AKM, FRT, SP, VL, \nFQ, LX, DZ, ER, CJ, LC, NJ, MZ, TH, AK, TD, LM, NE, RDN, BC, JM, \nCC, HG, DW , DU, SQ, TG, SS, MT, FF, RH, TT, CK, BT, XR, SR, EZP,\nAZ, CB, DY, KM, ACT, PM, AB, SX, AB, RP, DN, NN, AS, AF, VM, TS, CT,\nKG, TX, DP, NEO, KL, MT, KN, DMR, TZ, HB, VC, MK, NN, YC, MC, IS,\nSS, XK, AK, AT, CW, SL, DD, AS, AV, GH, KK, FK, GM, MM, MF, RG,\nRS, CV, XC, GR, OD, SK, SC, SJ, NC, HG, VK, TY, BB, DV, AU, GB, HC,\nUL, RZ, AP, DW, GC, HM, SV, CG, CP, RW, VC, UM, PC, XR, NT, MC,\nKK, HF, MF, JN, PP, HZ, KJ, RN, GV, CT, CM, HJ, GK, DM, FL, MG, RB,\nBL, SN, DW, MM, GG, IC, RH, KW, SG, VR, AX, TX, MT, SW, RC, TK, AR,\nYK, BS, JD, CR, VL, RC, RO, SJ, HA, WT, LO, EV, SO, HC, QR, KJ, TR,\nFH, JD, FP, AJ, TR, MM, BN, EU, MZ, TR, BB, AF, RD, MD, KT, AR, OG,\nSF, TB, IZ, CB, IC, SP, RN, ZL, IC, WK, XR, SH, TV, MN, GC, SD, XE, XD \n\n============================\n\n\nGW2X Exist and maintained since April 2023\nconsider donating to keep this project alive\nNO SUBSCRIBTION REQUIRED\n\nthanks for your support !!!\n'
+# SIG:0f59ed17c84939e970a23bdf59481a81c8261e020633fc8a8f1d53e2a076a376
+donator = ''
 
 uuid_saved = [
     "46a76049c070b0a40c32c8d42e1abfe7d2126bbd7dc89ccb49612c3ad8d9c46d",
