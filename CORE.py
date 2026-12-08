@@ -1,4 +1,4 @@
-# SIG:76182eaa47cd50ffe9a1c85ae1ab440367e88c964d062b6c18a82a449538bdfc
+# SIG:84ad069f7b22284e356cf42208f313d0be295639ad625afeab792c93eefaa44c
 import hashlib
 import os
 import sys
@@ -8,7 +8,7 @@ from win32api import GetFileVersionInfo, HIWORD, LOWORD
 from pattern_scanner import GW2PatternScanner
 
 # Aktuelle Offsets (dienen gleichzeitig als Fallback)
-xxxx1 = 0x026796D0   # base_core_address
+xxxx1 = 0x0268F838   # base_core_address
 xxxx2 = 0x1277618    # skyscalegreenbaraddress
 xxxx3 = 0x14364BB    # griffoninstaboostaddress
 xxxx4 = 0x12344A6    # fishingmasteraddress
@@ -16,9 +16,9 @@ xxxx5 = 0x14364C4    # skiffmasteraddress
 xxxx6 = 0x15C5AB9    # clippingaddress
 xxxx7 = 0x15C5ABD    # fullclippingaddress
 xxxx8 = 0x2564730    # map_addr
-xxxx9 = 0x28AFC9C    # interacting
+xxxx9 = 0x028C5E5C   # interacting
 xxxx10 = 30000       # interacting_value
-xxxx11 = 0x028BCF70  # mountzom
+xxxx11 = 0x028D3240  # mountzom
 xxxx12 = 0x026892D0  # playerzom
 xxxx13 = 0xA6A0BC    # fgaddr (No Fog)
 xxxx14 = 0xA6A0B3    # fg2addr (Clear Surface)
@@ -278,9 +278,10 @@ CODE_SIGNATURES = {
 }
 
 POINTER_SIGNATURES = {
-    "xxxx1":  ("48 8D 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 EF", 3, 7, 0x38),
+    "xxxx1":  ("48 8D 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ??", 3, 7, 0x38),
     "xxxx8":  ("8B C3 89 3D ?? ?? ?? ?? 48 8B 5C 24 30 48", 4, 8, 0x0),
-    "xxxx11": ("48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 28 E9 ?? ?? ?? ?? 48 83 EC 28 E8 ?? ?? ?? ?? B9 01 00 00 00 66 89 05 8D 14 6A", 3, 7, 0x190),
+    "xxxx9":  ("48 8D 54 24 38 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 44 8B C0 48 8B 05 ?? ?? ?? ?? 4F 8D 0C 40 42 83 7C 88 08 00 74", 8, 12, 0x17C),
+    "xxxx11": ("48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 20 5B E9 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??", 3, 7, 0xe8),
     "xxxx12": ("03 48 8B 0D ?? ?? ?? ?? 48 89 6C 24 58 48", 4, 8, 0x0),
     "xxxx25": ("48 89 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B D8 E8 ?? ?? ?? ?? 3B D8 75 07 E8 ?? ?? ?? ?? EB 05 E8 E6", 3, 7, 0x0),
 }
@@ -368,28 +369,19 @@ def resolve_all_offsets():
             failed_offsets.append(("xxxx2", reason, []))
             print(f"[CORE] xxxx2  -> FEHLER ({reason})")
 
-    # 2. Plausibilitätsprüfung von xxxx9 (Interacting)
-    cur_interact = pm.read_int(scanner.base + g["xxxx9"])
-    if 0 <= cur_interact <= 100000:
-        ok_count += 1
-        print(f"[CORE] xxxx9  -> {hex(g['xxxx9'])} (plausibel, Wert={cur_interact})")
-    else:
-        reason = f"Unplausibler Wert ({cur_interact} statt 0/30000)"
-        failed_offsets.append(("xxxx9", reason, []))
-        print(f"[CORE] xxxx9  -> FEHLER ({reason})")
-
-    # 3. Dynamische Daten-Pointer
+    # 2. Dynamische Daten-Pointer (inkl. xxxx1, xxxx9, xxxx11)
     for var_name, (pat, disp_off, instr_len, delta) in POINTER_SIGNATURES.items():
         addr, status, cands = scanner.diagnose_rip_pointer(pat, disp_off, instr_len, delta)
         if addr:
             g[var_name] = addr
             ok_count += 1
-            print(f"[CORE] {var_name:<6} -> {hex(addr)}")
+            extra_info = f" (Wert={pm.read_int(scanner.base + addr)})" if var_name == "xxxx9" else ""
+            print(f"[CORE] {var_name:<6} -> {hex(addr)}{extra_info}")
         else:
             failed_offsets.append((var_name, status, cands))
             print(f"[CORE] {var_name:<6} -> FEHLER ({status}) | Fallback: {hex(g[var_name])}")
 
-    # 4. Dynamische Code-Patches
+    # 3. Dynamische Code-Patches
     for var_name, (pat, patch_off, extra) in CODE_SIGNATURES.items():
         addr, status, cands = scanner.diagnose_code_offset(pat, patch_off, extra)
         if addr:
@@ -400,7 +392,7 @@ def resolve_all_offsets():
             failed_offsets.append((var_name, status, cands))
             print(f"[CORE] {var_name:<6} -> FEHLER ({status}) | Fallback: {hex(g[var_name])}")
 
-    total = 2 + len(POINTER_SIGNATURES) + len(CODE_SIGNATURES)
+    total = 1 + len(POINTER_SIGNATURES) + len(CODE_SIGNATURES)
     print(f"\n[CORE] Gesamtstatus: {ok_count}/{total} Offsets einsatzbereit.")
     _write_error_report(failed_offsets, scanner, g)
 
