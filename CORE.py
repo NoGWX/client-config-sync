@@ -1,4 +1,4 @@
-# SIG:16f522a42a287c036a5d0588cf8fa33a230aa66fb3170c0802a6be480c0d7ce6
+# SIG:76182eaa47cd50ffe9a1c85ae1ab440367e88c964d062b6c18a82a449538bdfc
 import hashlib
 import os
 import sys
@@ -345,20 +345,26 @@ def resolve_all_offsets():
     failed_offsets: list[tuple[str, str, list[int]]] = []
     ok_count = 0
 
-    # 1. Validierung & Auto-Scan von xxxx2 (Skyscale Start-Check)
-    cur_sky = pm.read_bytes(scanner.base + g["xxxx2"], 2)
-    if cur_sky in (zzzz33.to_bytes(2, "little"), zzzz34.to_bytes(2, "little")):
+    # 1. Validierung & Auto-Scan von xxxx2 (Skyscale Start-Check, 5-Byte-Prüfung)
+    sky_orig_bytes = b"\xf3\x0f\x11\x49\x04"      # movss [rcx+04], xmm1
+    sky_patch_bytes = b"\x90\x90\x90\x90\x90"     # 5x nop
+
+    cur_sky = pm.read_bytes(scanner.base + g["xxxx2"], 5)
+    if cur_sky in (sky_orig_bytes, sky_patch_bytes):
         ok_count += 1
-        print(f"[CORE] xxxx2  -> {hex(g['xxxx2'])} (verifiziert)")
+        print(f"[CORE] xxxx2  -> {hex(g['xxxx2'])} (5-Byte verifiziert)")
     else:
-        cands = scanner.scan_all_matches("F3 0F 11 49 04 C3 F3 0F 11 59 04 C3")
+        cands = scanner.scan_all_matches("F3 0F 11 49 04 C3 F3 0F 11 59 04 C3 CC CC CC CC CC")
+        if not cands:
+            cands = scanner.scan_all_matches("F3 0F 11 49 04 C3 F3 0F 11 59 04 C3")
+
         if cands:
             best_cand = min(cands, key=lambda c: abs(c - g["xxxx2"]))
             g["xxxx2"] = best_cand
             ok_count += 1
             print(f"[CORE] xxxx2  -> {hex(best_cand)} (Auto-Scan aus {len(cands)} Treffern)")
         else:
-            reason = f"Bytes ungültig ({cur_sky.hex(' ').upper()} statt F3 0F) & 0 AoB-Treffer"
+            reason = f"Bytes ungültig ({cur_sky.hex(' ').upper()} statt F3 0F 11 49 04) & 0 AoB-Treffer"
             failed_offsets.append(("xxxx2", reason, []))
             print(f"[CORE] xxxx2  -> FEHLER ({reason})")
 
