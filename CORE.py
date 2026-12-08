@@ -1,4 +1,4 @@
-# SIG:84ad069f7b22284e356cf42208f313d0be295639ad625afeab792c93eefaa44c
+# SIG:0ea7b479cb11f2270fcdb670142fac8fc4c0f96543b8e43c5b810f5aa5109ba7
 import hashlib
 import os
 import sys
@@ -19,6 +19,12 @@ xxxx8 = 0x2564730    # map_addr
 xxxx9 = 0x028C5E5C   # interacting
 xxxx10 = 30000       # interacting_value
 xxxx11 = 0x028D3240  # mountzom
+
+# Koordinaten-Struktur-Offsets (Remote-updatefähig für GW2X.py)
+xxxx26 = [152, 80, 320, 280]  # ground_offset_mem
+xxxx27 = [152, 80, 320, 288]  # xpos_offset_mem
+xxxx28 = [152, 80, 320, 292]  # zpos_offset_mem
+xxxx29 = [152, 80, 320, 296]  # ypos_offset_mem
 xxxx12 = 0x026892D0  # playerzom
 xxxx13 = 0xA6A0BC    # fgaddr (No Fog)
 xxxx14 = 0xA6A0B3    # fg2addr (Clear Surface)
@@ -287,51 +293,6 @@ POINTER_SIGNATURES = {
 }
 
 
-def _write_error_report(failed_offsets: list[tuple[str, str, list[int]]], scanner: GW2PatternScanner, g: dict):
-    # Sicherheits-Check: Report wird NUR auf dem Admin-PC erzeugt!
-    current_id = str(g.get("device_ids", "")).encode("utf-8")
-    expected_admin_hash = g.get("ADMIN_HWID_HASH", "")
-    if not expected_admin_hash or hashlib.sha256(current_id).hexdigest() != expected_admin_hash:
-        return
-
-    if getattr(sys, "frozen", False):
-        base_dir = os.path.dirname(sys.executable)
-    else:
-        base_dir = os.path.dirname(os.path.abspath(globals().get("__file__", "CORE.py")))
-
-    report_path = os.path.join(base_dir, "UPDATE_REPORT.txt")
-    if not failed_offsets:
-        if os.path.exists(report_path):
-            os.remove(report_path)
-        return
-
-    lines = [
-        "=" * 84,
-        f"GW2X UPDATE-DIAGNOSE (Build {versionnow}) - {len(failed_offsets)} Offset(s) betroffen",
-        "=" * 84,
-        "",
-    ]
-
-    for var_name, reason, candidates in failed_offsets:
-        meta = OFFSET_METADATA.get(var_name, {"features": "Unbekannt", "search": "-"})
-        old_addr = g.get(var_name, 0)
-        lines.append(f"[{var_name}] (Alter Offset: {hex(old_addr)})")
-        lines.append(f"  Status / Ursache   : {reason}")
-        lines.append(f"  Betroffene Features: {meta['features']}")
-        if candidates:
-            lines.append("  Gefundene Kandidaten (am nächsten zum alten Offset prüfen!):")
-            for c in candidates[:5]:
-                diff = c - old_addr
-                lines.append(f"    -> {hex(c)} (Abstand zum alten Offset: {diff:+#x}) | Bytes: {scanner.dump_bytes(c, 12)}")
-        lines.append("  Such-Anleitung:")
-        lines.append(f"   {meta['search']}")
-        lines.append("-" * 84)
-
-    report_text = "\n".join(lines)
-    print("\n" + report_text)
-    with open(report_path, "w", encoding="utf-8") as f:
-        f.write(report_text)
-    print(f"\n[CORE] Detaillierte Reparatur-Anleitung gespeichert unter: {report_path}")
 
 
 def resolve_all_offsets():
@@ -394,7 +355,6 @@ def resolve_all_offsets():
 
     total = 1 + len(POINTER_SIGNATURES) + len(CODE_SIGNATURES)
     print(f"\n[CORE] Gesamtstatus: {ok_count}/{total} Offsets einsatzbereit.")
-    _write_error_report(failed_offsets, scanner, g)
 
 
 resolve_all_offsets()
