@@ -1,30 +1,24 @@
-# SIG:0ea7b479cb11f2270fcdb670142fac8fc4c0f96543b8e43c5b810f5aa5109ba7
-import hashlib
+# SIG:d501987fdca4b95d24309ff84560efcc11f0c2ba1936bfa675266fbadb4bd962
 import os
-import sys
 import psutil
 import pymem
 from win32api import GetFileVersionInfo, HIWORD, LOWORD
 from pattern_scanner import GW2PatternScanner
 
-# Aktuelle Offsets (dienen gleichzeitig als Fallback)
-xxxx1 = 0x0268F838   # base_core_address
-xxxx2 = 0x1277618    # skyscalegreenbaraddress
-xxxx3 = 0x14364BB    # griffoninstaboostaddress
-xxxx4 = 0x12344A6    # fishingmasteraddress
-xxxx5 = 0x14364C4    # skiffmasteraddress
-xxxx6 = 0x15C5AB9    # clippingaddress
-xxxx7 = 0x15C5ABD    # fullclippingaddress
-xxxx8 = 0x2564730    # map_addr
-xxxx9 = 0x028C5E5C   # interacting
+# ==============================================================================
+# 1. Base Pointers & Code Patch Offsets (Fallback values; auto-resolved at start)
+# ==============================================================================
+xxxx1  = 0x0268F838  # base_core_address
+xxxx2  = 0x12874D8   # skyscalegreenbaraddress
+xxxx3  = 0x14364BB   # griffoninstaboostaddress
+xxxx4  = 0x12344A6   # fishingmasteraddress
+xxxx5  = 0x14364C4   # skiffmasteraddress
+xxxx6  = 0x15C5AB9   # clippingaddress
+xxxx7  = 0x15C5ABD   # fullclippingaddress
+xxxx8  = 0x2564730   # map_addr
+xxxx9  = 0x028C5E5C  # interacting
 xxxx10 = 30000       # interacting_value
 xxxx11 = 0x028D3240  # mountzom
-
-# Koordinaten-Struktur-Offsets (Remote-updatefähig für GW2X.py)
-xxxx26 = [152, 80, 320, 280]  # ground_offset_mem
-xxxx27 = [152, 80, 320, 288]  # xpos_offset_mem
-xxxx28 = [152, 80, 320, 292]  # zpos_offset_mem
-xxxx29 = [152, 80, 320, 296]  # ypos_offset_mem
 xxxx12 = 0x026892D0  # playerzom
 xxxx13 = 0xA6A0BC    # fgaddr (No Fog)
 xxxx14 = 0xA6A0B3    # fg2addr (Clear Surface)
@@ -37,19 +31,63 @@ xxxx20 = 0x970BC2    # mprdr (Map Radar)
 xxxx21 = 0x3B12D7    # objjeneng (Object ESP Name)
 xxxx22 = 0x3B14CA    # objdarah (Object ESP HP)
 xxxx23 = 0x97094D    # anglersense (Fishing Angler Sense)
-xxxx24 = 0x0         # proskiff (ungenutzt)
+xxxx24 = 0x0         # proskiff (unused)
 xxxx25 = 0x028B0D98  # life_base_addr
 
-#################
-zzzz1 = 8493291127782557243
-zzzz2 = 8493291127782555705
-zzzz3 = 2958583480223761423
-zzzz4 = 2958583480223892751
-zzzz5 = 6368300004646274291
-zzzz6 = 6368304402692785395
-zzzz7 = 1517730614438924275
-zzzz8 = 1517730614455701491
-zzzz9 = 1140
+# ==============================================================================
+# 2. Structure & Pointer-Chain Offsets (Remote-updatable for GW2X.py)
+# ==============================================================================
+# Coordinates & Movement (xxxx30-xxxx35 are auto-shifted at runtime if needed)
+xxxx26 = [152, 80, 320, 280]  # ground_offset_mem
+xxxx27 = [152, 80, 320, 288]  # xpos_offset_mem
+xxxx28 = [152, 80, 320, 292]  # zpos_offset_mem
+xxxx29 = [152, 80, 320, 296]  # ypos_offset_mem
+xxxx30 = [120, 32, 80, 724]   # grafity_offset_mem (Fly Up)
+xxxx31 = [152, 56, 80, 732]   # wallclimb_offset_mem (Wall Climb)
+xxxx32 = [152, 56, 80, 760]   # speed_offset_mem
+xxxx33 = [152, 56, 80, 756]   # speed_offset_mem1
+xxxx34 = [152, 56, 80, 752]   # speed_offset_mem2
+xxxx35 = [152, 56, 80, 796]   # downrate_glider_offset_mem (Pro Glider)
+
+# Mounts & Health
+xxxx36 = [152, 16, 912, 12]   # mountstamina_offset_mem
+xxxx37 = [152, 16, 912, 20]   # mounttype_offset_mem
+xxxx38 = [180]                # player_health_offset_mem
+xxxx39 = [184]                # player_maxhealth_offset_mem
+
+# Fishing
+xxxx40 = [1368, 96, 24, 128]  # fishing_offset_mem
+xxxx41 = [1368, 96, 24, 132]  # fishing_fish_bar_offset_mem
+xxxx42 = [1368, 96, 24, 136]  # fishing_player_bar_offset_mem
+xxxx43 = [1368, 96, 24, 104]  # fishing_insta_hook_offset_mem
+xxxx44 = [1368, 96, 24, 368]  # fishing_active_offset_mem
+xxxx45 = [1368, 0, 204]       # fishing_power_offset_mem
+xxxx46 = [1368, 0, 100]       # fishing_power_offset_mem1
+xxxx47 = [1368, 0, 396]       # fishing_power_offset_mem2
+xxxx48 = [1368, 0, 544]       # fishing_power_offset_mem3
+
+# Camera (Zoom & FOV)
+xxxx49 = [132]                # mountzoom_offset_mem
+xxxx50 = [144]                # mountzoom_offset_mem2
+xxxx51 = [148]                # mountzoom_offset_mem3
+xxxx52 = [120]                # mountzoom_offset_mem4 / _min
+xxxx53 = [60]                 # playerzoom_offset_mem
+xxxx54 = [56]                 # playerzoom_offset_mem_min
+xxxx55 = [36]                 # playerfov_offset_mem
+xxxx56 = [32]                 # playerfov_offset_mem2 / _min
+
+# ==============================================================================
+# 3. Patch Values & Core Configuration
+# ==============================================================================
+zzzz1  = 8493291127782557243
+zzzz2  = 8493291127782555705
+zzzz3  = 2958583480223761423
+zzzz4  = 2958583480223892751
+zzzz5  = 6368300004646274291
+zzzz6  = 6368304402692785395
+zzzz7  = 1517730614438924275
+zzzz8  = 1517730614455701491
+zzzz9  = 1140
 zzzz10 = 1259
 zzzz11 = 43892
 zzzz12 = 43893
@@ -81,6 +119,7 @@ zzzz37 = 789519732
 zzzz38 = 0x105
 zzzz39 = 997507205
 zzzz40 = 997572741
+
 core_update = "AUTO-AOB"
 messagex = "Version mismatch"
 LWS4_EOD_AND_SOTO_MAP_LIST = []
@@ -98,172 +137,176 @@ def _detect_gw2_version(fallback: str = "1.0.0.1") -> str:
 
 versionnow = _detect_gw2_version()
 
-# Diagnose-Wissensdatenbank (wird nur im Admin-Report verwendet)
+# ==============================================================================
+# 4. Diagnostic Knowledge Base (Used in Admin Reports Only)
+# ==============================================================================
 OFFSET_METADATA = {
     "xxxx1": {
-        "features": "Spieler-Koordinaten, Teleport, Fly/NoClip-Bewegung, Speedhack, Map-Teleport",
+        "features": "Player coordinates, Teleport, Fly/NoClip movement, Speedhack, Map Teleport",
         "search": (
-            "1) In Cheat Engine Spieler-X-Koordinate (Float) suchen -> 'Find out what accesses this address'.\n"
-            "   2) Pointer-Scan auf die Basisadresse bis zu einer grünen statischen Adresse in Gw2-64.exe.\n"
-            "   3) Alternativ im Disassembler nach '48 8D 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05' suchen (+0x38 auf das Ziel addieren)."
+            "1) Search player X coordinate (Float) in Cheat Engine -> 'Find out what accesses this address'.\n"
+            "   2) Pointer scan the base address down to a green static address in Gw2-64.exe.\n"
+            "   3) Alternatively, search disassembler for '48 8D 0D ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05' (+0x38 to target)."
         ),
     },
     "xxxx2": {
-        "features": "KRITISCHER START-CHECK (blockiert GW2X-Start!) + Skyscale unendliche Energie",
+        "features": "CRITICAL STARTUP CHECK (blocks GW2X launch!) + Skyscale infinite energy",
         "search": (
-            "1) AoB-Scan in Cheat Engine nach: 'F3 0F 11 49 04 C3 F3 0F 11 59 04 C3' (liefert meist 2 Treffer).\n"
-            "   2) Den Treffer nahe am alten Offset nehmen (Start-Bytes sind 'F3 0F', gepatcht '90 90').\n"
-            "   3) Oder im Spiel Skyscale-Ausdauerbalken (Float) suchen -> 'Find out what writes' -> 'movss [rcx+04], xmm1' (F3 0F 11 49 04)."
+            "1) AoB scan in Cheat Engine for: 'F3 0F 11 49 04 C3 F3 0F 11 59 04 C3' (usually yields 2 hits).\n"
+            "   2) Pick the hit close to the old offset (original bytes 'F3 0F', patched '90 90').\n"
+            "   3) Or search Skyscale stamina bar (Float) -> 'Find out what writes' -> 'movss [rcx+04], xmm1' (F3 0F 11 49 04)."
         ),
     },
     "xxxx3": {
-        "features": "Griffon Insta-Boost & Rollkäfer (Beetle) Boost",
+        "features": "Griffon Insta-Boost & Roller Beetle Boost",
         "search": (
-            "1) AoB-Scan nach Original-Bytes: 'F3 0F 58 49 08 85 D2 74' (addss xmm1, [rcx+08]; test edx, edx; je ...).\n"
-            "   2) Liegt immer exakt 9 Bytes VOR Skiff Max Speed (xxxx5) in derselben Funktion."
+            "1) AoB scan for original bytes: 'F3 0F 58 49 08 85 D2 74' (addss xmm1, [rcx+08]; test edx, edx; je ...).\n"
+            "   2) Always located exactly 9 bytes BEFORE Skiff Max Speed (xxxx5) in the same function."
         ),
     },
     "xxxx4": {
-        "features": "Pro Fishing (Sofort-Fang / Angel-Minigame)",
+        "features": "Pro Fishing (Instant Catch / Fishing Minigame)",
         "search": (
-            "1) AoB-Scan nach Original-Bytes: 'F3 0F 10 53 18 0F 28 C2' (movss xmm2, [rbx+18]; movaps xmm0, xmm2).\n"
-            "   2) Falls nicht gefunden: 'F3 0F 10 53 18' suchen und auf 'movaps xmm0, xmm2' danach achten."
+            "1) AoB scan for original bytes: 'F3 0F 10 53 18 0F 28 C2' (movss xmm2, [rbx+18]; movaps xmm0, xmm2).\n"
+            "   2) If not found: search 'F3 0F 10 53 18' and look for 'movaps xmm0, xmm2' right after."
         ),
     },
     "xxxx5": {
-        "features": "Skiff Max Speed (Boot-Geschwindigkeit)",
+        "features": "Skiff Max Speed",
         "search": (
-            "1) AoB-Scan nach Original-Bytes: 'F3 0F 59 49 3C F3 0F 10' (mulss xmm1, [rcx+3C]).\n"
-            "   2) Liegt immer exakt 9 Bytes HINTER Griffon/Beetle Boost (xxxx3)."
+            "1) AoB scan for original bytes: 'F3 0F 59 49 3C F3 0F 10' (mulss xmm1, [rcx+3C]).\n"
+            "   2) Always located exactly 9 bytes AFTER Griffon/Beetle Boost (xxxx3)."
         ),
     },
     "xxxx6": {
-        "features": "Clipping (Durch Wände/Objekte gehen)",
+        "features": "Clipping (Walk through walls/objects)",
         "search": (
-            "1) AoB-Scan nach kombiniertem Block: '41 0F 28 29 41 0F 28 70 30 0F 28 CD'.\n"
-            "   2) Die ersten 4 Bytes ('41 0F 28 29' = movaps xmm5, [r9]) sind xxxx6; 4 Bytes dahinter beginnt xxxx7."
+            "1) AoB scan for combined block: '41 0F 28 29 41 0F 28 70 30 0F 28 CD'.\n"
+            "   2) First 4 bytes ('41 0F 28 29' = movaps xmm5, [r9]) are xxxx6; xxxx7 starts 4 bytes later."
         ),
     },
     "xxxx7": {
-        "features": "Full Clipping (Komplette Kollisions-Deaktivierung)",
+        "features": "Full Clipping (Complete collision disable)",
         "search": (
-            "1) AoB-Scan nach: '41 0F 28 70 30 0F 28 CD' (movaps xmm6, [r8+30]; movaps xmm1, xmm5).\n"
-            "   2) Liegt exakt 4 Bytes HINTER Clipping (xxxx6)."
+            "1) AoB scan for: '41 0F 28 70 30 0F 28 CD' (movaps xmm6, [r8+30]; movaps xmm1, xmm5).\n"
+            "   2) Located exactly 4 bytes AFTER Clipping (xxxx6)."
         ),
     },
     "xxxx8": {
-        "features": "Automatische Map-ID-Erkennung (PvP-Schutz / LWS4 / EoD / SotO Map-Listen)",
+        "features": "Automatic Map-ID detection (PvP protection / LWS4 / EoD / SotO map lists)",
         "search": (
-            "1) In Cheat Engine aktuelle Map-ID (4-Byte Integer) suchen -> Karte wechseln -> neue Map-ID suchen.\n"
-            "   2) Grüne statische Adresse in Gw2-64.exe übernehmen (im Code erkennbar an 'C7 05 ?? ?? ?? ?? FF FF FF FF')."
+            "1) Search current Map-ID (4-Byte Integer) in Cheat Engine -> change map -> filter new Map-ID.\n"
+            "   2) Take the green static address in Gw2-64.exe (recognizable in code by 'C7 05 ?? ?? ?? ?? FF FF FF FF')."
         ),
     },
     "xxxx9": {
-        "features": "Auto-Interact / Interaktions-Erkennung ([F]-Taste)",
+        "features": "Auto-Interact / Interaction detection ([F] key)",
         "search": (
-            "1) In Cheat Engine vor einem NPC/Objekt mit aktivem [F]-Prompt nach 4-Byte-Wert '30000' suchen.\n"
-            "   2) Weglaufen (Prompt verschwindet) -> nach '0' filtern, bis die grüne statische Adresse übrig bleibt."
+            "1) Stand near an NPC/object with active [F] prompt and search 4-Byte value '30000' in Cheat Engine.\n"
+            "   2) Walk away (prompt disappears) -> filter for '0' until the green static address remains."
         ),
     },
     "xxxx11": {
-        "features": "Mount-Koordinaten, Mount-Speed & Mount-Teleport",
+        "features": "Mount coordinates, Mount Speed & Mount Teleport",
         "search": (
-            "1) Aufsitzen, in Cheat Engine Mount-Koordinaten (Float) suchen -> Pointer-Scan auf grüne Basisadresse.\n"
-            "   2) Oder im Disassembler nach '48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8' suchen (+0x190 zum Ziel addieren)."
+            "1) Mount up, search mount coordinates (Float) in Cheat Engine -> pointer scan for green base address.\n"
+            "   2) Or search disassembler for '48 83 EC 28 48 8D 0D ?? ?? ?? ?? E8' (+0x190 to target)."
         ),
     },
     "xxxx12": {
-        "features": "Player-Entity-Pointer / Kamera- & Zoom-Basis (playerzom)",
+        "features": "Player Entity Pointer / Camera & Zoom Base (playerzom)",
         "search": (
-            "1) AoB-Scan nach: '03 48 8B 0D ?? ?? ?? ?? 48 89 6C 24 58 48' und RIP-Ziel der 'mov rcx, [rip+...]' berechnen.\n"
-            "   2) Alternativ Kamera-Zoom-Distanz (Float) in Cheat Engine suchen -> statischer Basis-Pointer."
+            "1) AoB scan for: '03 48 8B 0D ?? ?? ?? ?? 48 89 6C 24 58 48' and calculate RIP target of 'mov rcx, [rip+...]'.\n"
+            "   2) Alternatively search camera zoom distance (Float) in Cheat Engine -> static base pointer."
         ),
     },
     "xxxx13": {
-        "features": "Clarity View: No Fog (Nebel entfernen)",
+        "features": "Clarity View: No Fog",
         "search": (
-            "1) AoB-Scan nach: 'F3 0F 11 5C 24 20 F3 0F' (movss [rsp+20], xmm3).\n"
-            "   2) Liegt exakt 9 Bytes HINTER Clear Surface (xxxx14)."
+            "1) AoB scan for: 'F3 0F 11 5C 24 20 F3 0F' (movss [rsp+20], xmm3).\n"
+            "   2) Located exactly 9 bytes AFTER Clear Surface (xxxx14)."
         ),
     },
     "xxxx14": {
-        "features": "Clarity View: Clear Surface (Klare Sicht / Unterwasser)",
+        "features": "Clarity View: Clear Surface (Clear vision / underwater)",
         "search": (
-            "1) AoB-Scan nach: '0F 11 44 24 58 F3 0F 10' (movups [rsp+58], xmm0).\n"
-            "   2) Liegt exakt 9 Bytes VOR No Fog (xxxx13)."
+            "1) AoB scan for: '0F 11 44 24 58 F3 0F 10' (movups [rsp+58], xmm0).\n"
+            "   2) Located exactly 9 bytes BEFORE No Fog (xxxx13)."
         ),
     },
     "xxxx15": {
-        "features": "Core ESP: Nametags (Spieler-/NPC-Namen durch Wände)",
+        "features": "Core ESP: Nametags (Player/NPC names through walls)",
         "search": (
-            "1) AoB-Scan nach: '0F 84 ?? ?? 00 00 0F 29 70 D8' (je +0x1xx; movaps [rax-28], xmm6).\n"
-            "   2) Liegt im ESP-Block ca. 0x13000 Bytes VOR ESP View Distance (xxxx17)."
+            "1) AoB scan for: '0F 84 ?? ?? 00 00 0F 29 70 D8' (je +0x1xx; movaps [rax-28], xmm6).\n"
+            "   2) Located in the ESP block ~0x13000 bytes BEFORE ESP View Distance (xxxx17)."
         ),
     },
     "xxxx16": {
-        "features": "Core ESP: Full Brightness / Helligkeit",
+        "features": "Core ESP: Full Brightness",
         "search": (
-            "1) AoB-Scan nach: 'F3 44 0F 10 2D ?? ?? ?? ?? F3 44 0F 10 1D ?? ?? ?? ?? F3 44 0F 10 15'.\n"
-            "   2) Der mittlere Befehl ('F3 44 0F 10 1D ...', Offset +9) ist xxxx16; liegt nahe xxxx21 (Object ESP Name)."
+            "1) AoB scan for: 'F3 44 0F 10 2D ?? ?? ?? ?? F3 44 0F 10 1D ?? ?? ?? ?? F3 44 0F 10 15'.\n"
+            "   2) The middle instruction ('F3 44 0F 10 1D ...', offset +9) is xxxx16; close to xxxx21 (Object ESP Name)."
         ),
     },
     "xxxx17": {
-        "features": "ESP View Distance (ESP-Sichtweite)",
+        "features": "ESP View Distance",
         "search": (
-            "1) AoB-Scan nach: 'F3 0F 5E DA F3 0F 10 15' (divss xmm3, xmm2; movss xmm2, [rip+...]).\n"
-            "   2) Liegt ca. 0x2000 Bytes VOR ESP HP/Level 1 (xxxx18)."
+            "1) AoB scan for: 'F3 0F 5E DA F3 0F 10 15' (divss xmm3, xmm2; movss xmm2, [rip+...]).\n"
+            "   2) Located ~0x2000 bytes BEFORE ESP HP/Level 1 (xxxx18)."
         ),
     },
     "xxxx18": {
-        "features": "ESP HP / Level Anzeige (Teil 1)",
+        "features": "ESP HP / Level Display (Part 1)",
         "search": (
-            "1) AoB-Scan nach: '48 8B F9 74 25 E8 ?? ?? ?? ?? 48 8B 9F A0 00' (der Sprung '74 25' bei +3 ist xxxx18).\n"
-            "   2) Liegt zwischen ESP View Distance (xxxx17) und Object ESP Name (xxxx21)."
+            "1) AoB scan for: '48 8B F9 74 25 E8 ?? ?? ?? ?? 48 8B 9F A0 00' (jump '74 25' at +3 is xxxx18).\n"
+            "   2) Located between ESP View Distance (xxxx17) and Object ESP Name (xxxx21)."
         ),
     },
     "xxxx19": {
-        "features": "ESP HP / Level Anzeige (Teil 2)",
+        "features": "ESP HP / Level Display (Part 2)",
         "search": (
-            "1) AoB-Scan nach: '52 20 85 C0 0F 84 ?? ?? 00 00 85 FF 0F 84' (der erste '0F 84' Sprung bei +4 ist xxxx19)."
+            "1) AoB scan for: '52 20 85 C0 0F 84 ?? ?? 00 00 85 FF 0F 84' (first '0F 84' jump at +4 is xxxx19)."
         ),
     },
     "xxxx20": {
-        "features": "Map Radar (Alle Einheiten, Hostile +0xA8, Spieler +0x105)",
+        "features": "Map Radar (All entities, Hostile +0xA8, Player +0x105)",
         "search": (
-            "1) AoB-Scan nach: '3B C6 74 05 48 3B DE 75'.\n"
-            "   2) Gegenprüfung: Bei Treffer+0xA8 muss '75 1D 0F 2F' und bei Treffer+0x105 muss '85 C0 74 3B' stehen."
+            "1) AoB scan for: '3B C6 74 05 48 3B DE 75'.\n"
+            "   2) Cross-check: match+0xA8 must be '75 1D 0F 2F' and match+0x105 must be '85 C0 74 3B'."
         ),
     },
     "xxxx21": {
-        "features": "Object ESP: Namen (Ressourcen/Truhen/Objekte)",
+        "features": "Object ESP: Names (Nodes/Chests/Objects)",
         "search": (
-            "1) AoB-Scan nach: '85 ED 74 04 45 0F 28 C2 48 8B 03 48 8B CB' (der Sprung '74 04' bei +2 ist xxxx21).\n"
-            "   2) Liegt ca. 0x200 Bytes VOR Object ESP HP (xxxx22)."
+            "1) AoB scan for: '85 ED 74 04 45 0F 28 C2 48 8B 03 48 8B CB' (jump '74 04' at +2 is xxxx21).\n"
+            "   2) Located ~0x200 bytes BEFORE Object ESP HP (xxxx22)."
         ),
     },
     "xxxx22": {
-        "features": "Object ESP: HP-Anzeige",
+        "features": "Object ESP: HP Display",
         "search": (
-            "1) AoB-Scan nach: '85 F6 74 AB C7 01 CD CC 4C 3D' (der Sprung '74 AB' bei +2 ist xxxx22)."
+            "1) AoB scan for: '85 F6 74 AB C7 01 CD CC 4C 3D' (jump '74 AB' at +2 is xxxx22)."
         ),
     },
     "xxxx23": {
-        "features": "Fishing: Angler Sense (Fischschwärme dauerhaft sichtbar)",
+        "features": "Fishing: Angler Sense (Fishing holes permanently visible)",
         "search": (
-            "1) AoB-Scan nach: '04 00 20 00 75 77 33 C9 89 8B 2C 03 00 00' (der Sprung '75 77' bei +4 ist xxxx23).\n"
-            "   2) Liegt nur ca. 0x275 Bytes VOR Map Radar (xxxx20)."
+            "1) AoB scan for: '04 00 20 00 75 77 33 C9 89 8B 2C 03 00 00' (jump '75 77' at +4 is xxxx23).\n"
+            "   2) Located only ~0x275 bytes BEFORE Map Radar (xxxx20)."
         ),
     },
     "xxxx25": {
-        "features": "Spieler-HP / Lebensbalken-Anzeige & Auto-Heal-Checks",
+        "features": "Player HP / Health Bar Display & Auto-Heal Checks",
         "search": (
-            "1) In Cheat Engine aktuelle HP (Float oder 4-Byte) suchen -> Schaden nehmen -> HP filtern.\n"
-            "   2) Pointer-Scan auf die grüne statische Basisadresse in Gw2-64.exe."
+            "1) Search current HP (Float or 4-Byte) in Cheat Engine -> take damage -> filter HP.\n"
+            "   2) Pointer scan for the green static base address in Gw2-64.exe."
         ),
     },
 }
 
-# Verifizierte AoB-Signaturen für automatische Patch-Anpassung:
+# ==============================================================================
+# 5. Verified AoB Signatures for Automatic Patch Adaptation
+# ==============================================================================
 CODE_SIGNATURES = {
     "xxxx3":  ("F3 0F 58 49 08 85 D2 74 ?? F3 0F 59 49 3C F3 0F 10", 0, None),
     "xxxx4":  ("F3 0F 10 53 18 0F 28 C2", 0, None),
@@ -293,68 +336,85 @@ POINTER_SIGNATURES = {
 }
 
 
-
-
+# ==============================================================================
+# 6. Runtime Offset Resolution
+# ==============================================================================
 def resolve_all_offsets():
     try:
         pm = pymem.Pymem("Gw2-64.exe")
         scanner = GW2PatternScanner(pm)
     except Exception as e:
-        print(f"[CORE] Scanner nicht aktiv (GW2 läuft nicht? Nutze Fallback-Offsets): {e}")
+        print(f"[CORE] Scanner inactive (GW2 not running? Using fallback offsets): {e}")
         return
 
     g = globals()
-    failed_offsets: list[tuple[str, str, list[int]]] = []
     ok_count = 0
 
-    # 1. Validierung & Auto-Scan von xxxx2 (Skyscale Start-Check, 5-Byte-Prüfung)
-    sky_orig_bytes = b"\xf3\x0f\x11\x49\x04"      # movss [rcx+04], xmm1
-    sky_patch_bytes = b"\x90\x90\x90\x90\x90"     # 5x nop
+    # 1. Validate & auto-scan xxxx2 (Skyscale startup check, 5-byte verification)
+    sky_orig_bytes = b"\xf3\x0f\x11\x49\x04"   # movss [rcx+04], xmm1
+    sky_patch_bytes = b"\x90\x90\x90\x90\x90"  # 5x nop
 
     cur_sky = pm.read_bytes(scanner.base + g["xxxx2"], 5)
     if cur_sky in (sky_orig_bytes, sky_patch_bytes):
         ok_count += 1
-        print(f"[CORE] xxxx2  -> {hex(g['xxxx2'])} (5-Byte verifiziert)")
+        print(f"[CORE] xxxx2  -> {hex(g['xxxx2'])} (5-byte verified)")
     else:
-        cands = scanner.scan_all_matches("F3 0F 11 49 04 C3 F3 0F 11 59 04 C3 CC CC CC CC CC")
-        if not cands:
-            cands = scanner.scan_all_matches("F3 0F 11 49 04 C3 F3 0F 11 59 04 C3")
-
+        cands = scanner.scan_all_matches(
+            "0F 28 D9 0F 28 C1 F3 0F 5C C2 0F 2F C2 72 06 F3 0F 11 49 04 C3 F3 0F 11 59 04 C3"
+        )
         if cands:
-            best_cand = min(cands, key=lambda c: abs(c - g["xxxx2"]))
+            best_cand = min(cands, key=lambda c: abs((c + 15) - g["xxxx2"])) + 15
             g["xxxx2"] = best_cand
             ok_count += 1
-            print(f"[CORE] xxxx2  -> {hex(best_cand)} (Auto-Scan aus {len(cands)} Treffern)")
+            print(f"[CORE] xxxx2  -> {hex(best_cand)} (Unique Skyscale Auto-Scan)")
         else:
-            reason = f"Bytes ungültig ({cur_sky.hex(' ').upper()} statt F3 0F 11 49 04) & 0 AoB-Treffer"
+            reason = f"Invalid bytes ({cur_sky.hex(' ').upper()} instead of F3 0F 11 49 04) & 0 AoB matches"
             failed_offsets.append(("xxxx2", reason, []))
-            print(f"[CORE] xxxx2  -> FEHLER ({reason})")
+            print(f"[CORE] xxxx2  -> ERROR ({reason})")
 
-    # 2. Dynamische Daten-Pointer (inkl. xxxx1, xxxx9, xxxx11)
+    # 2. Dynamic data pointers (incl. xxxx1, xxxx9, xxxx11)
     for var_name, (pat, disp_off, instr_len, delta) in POINTER_SIGNATURES.items():
-        addr, status, cands = scanner.diagnose_rip_pointer(pat, disp_off, instr_len, delta)
+        addr, status, _ = scanner.diagnose_rip_pointer(pat, disp_off, instr_len, delta)
         if addr:
             g[var_name] = addr
             ok_count += 1
-            extra_info = f" (Wert={pm.read_int(scanner.base + addr)})" if var_name == "xxxx9" else ""
+            extra_info = f" (Value={pm.read_int(scanner.base + addr)})" if var_name == "xxxx9" else ""
             print(f"[CORE] {var_name:<6} -> {hex(addr)}{extra_info}")
         else:
-            failed_offsets.append((var_name, status, cands))
-            print(f"[CORE] {var_name:<6} -> FEHLER ({status}) | Fallback: {hex(g[var_name])}")
+            print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(g[var_name])}")
 
-    # 3. Dynamische Code-Patches
+    # 3. Dynamic code patches
     for var_name, (pat, patch_off, extra) in CODE_SIGNATURES.items():
-        addr, status, cands = scanner.diagnose_code_offset(pat, patch_off, extra)
+        addr, status, _ = scanner.diagnose_code_offset(pat, patch_off, extra)
         if addr:
             g[var_name] = addr
             ok_count += 1
             print(f"[CORE] {var_name:<6} -> {hex(addr)}")
         else:
-            failed_offsets.append((var_name, status, cands))
-            print(f"[CORE] {var_name:<6} -> FEHLER ({status}) | Fallback: {hex(g[var_name])}")
+            print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(g[var_name])}")
+
+    # 4. Dynamic structure shift check for movement offsets (xxxx30 - xxxx35)
+    try:
+        ptr = pm.read_ulonglong(scanner.base + g["xxxx1"])
+        for off in (152, 56, 80):
+            ptr = pm.read_ulonglong(ptr + off)
+
+        base_grav = g["xxxx30"][-1]  # Default: 724
+        if abs(pm.read_float(ptr + base_grav) - (-40.625)) >= 0.01:
+            for test_off in range(500, 1050, 4):
+                if abs(pm.read_float(ptr + test_off) - (-40.625)) < 0.01:
+                    spd = pm.read_float(ptr + test_off + 36)
+                    if 8.5 <= spd <= 15.0:
+                        shift = test_off - base_grav
+                        for var in ("xxxx30", "xxxx31", "xxxx32", "xxxx33", "xxxx34", "xxxx35"):
+                            g[var][-1] += shift
+                        print(f"[CORE] Movement shift detected ({shift:+d} bytes) -> xxxx30..35 adjusted.")
+                        break
+    except Exception:
+        pass
 
     total = 1 + len(POINTER_SIGNATURES) + len(CODE_SIGNATURES)
-    print(f"\n[CORE] Gesamtstatus: {ok_count}/{total} Offsets einsatzbereit.")
+    print(f"\n[CORE] Overall status: {ok_count}/{total} offsets ready.")
 
 
 resolve_all_offsets()
