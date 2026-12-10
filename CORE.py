@@ -1,4 +1,4 @@
-# SIG:568a41b0395d1265ba851674a7d9a9deda44f0362855c5910611d4aa786ccabc
+# SIG:2e15638c0fa443a03768bcd295dad0900756c4b5ce80f469c800084aecda410d
 import os
 import psutil
 import pymem
@@ -416,18 +416,20 @@ def resolve_all_offsets():
     # 5. Prevent fatal UI Math.h(330) assertion crash when Entity ESP + Show Ally Names exceed [0.0f, 1.0f]
     try:
         math_assert_sig = (
-            "0F 2F C6 72 10 F3 0F 11 71 08 0F 28 74 24 20 48 83 C4 30 5B C3 "
             "41 B8 4A 01 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ??"
         )
         m_hits = scanner.scan_all_matches(math_assert_sig)
-        if len(m_hits) == 1:
-            call_addr = scanner.base + m_hits[0] + 41
+        nop5 = bytes([0x90]) * 5
+        patched = 0
+        for hit in m_hits:
+            call_addr = scanner.base + hit + 20
             cur_call = pm.read_bytes(call_addr, 5)
             if cur_call[0] == 0xE8:
-                pm.write_bytes(call_addr, b"\x90\x90\x90\x90\x90", 5)
-                print(f"[CORE] Math.h(330) assert guard applied -> {hex(m_hits[0] + 41)}")
-            elif cur_call == b"\x90\x90\x90\x90\x90":
-                print(f"[CORE] Math.h(330) assert guard active -> {hex(m_hits[0] + 41)}")
+                pm.write_bytes(call_addr, nop5, 5)
+                patched += 1
+            elif cur_call == nop5:
+                patched += 1
+        print(f"[CORE] Math.h(330) assert guard active on {patched}/{len(m_hits)} site(s)")
     except Exception as e:
         print(f"[CORE] Math.h(330) assert guard skipped: {e}")
 
