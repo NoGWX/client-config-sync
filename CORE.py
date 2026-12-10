@@ -1,4 +1,4 @@
-# SIG:d3e53b38bf9730476f85559f37a0b0b99f1e8f9a342a281d2bd71c7fb56bbab4
+# SIG:efb9351d56710f7b772e9d8ba25dcdd5787ecc078acfe71bf41b32540d1ec426
 import os
 import psutil
 import pymem
@@ -86,7 +86,7 @@ zzzz4  = 2958583480223892751
 zzzz5  = 6368300004646274291
 zzzz6  = 6368300004646274291  # = zzzz5 (Fix Math.h:330 crash)
 zzzz7  = 1517730614438924275
-zzzz8  = 1517730614455701491
+zzzz8  = 1517730614438924275  # = zzzz7 (Fix Math.h:330 crash on Show Ally Names)
 zzzz9  = 1140
 zzzz10 = 1259
 zzzz11 = 43892
