@@ -1,4 +1,4 @@
-# SIG:aa958e2bb3484e23bd91b8ef1f33d79752f73c6c9d3cb706bc292c0f36ee42d7
+# SIG:8515eacf6b2fa5b77b939276b6c0478c76c480ff7e968206b58ef13f7331a036
 import os
 import psutil
 import pymem
@@ -403,6 +403,16 @@ def resolve_all_offsets():
             print(f"[CORE] xxxx15 bytes captured -> zzzz3={hex(g['zzzz3'])}, zzzz4={hex(g['zzzz4'])}")
     except Exception as e:
         print(f"[CORE] xxxx15 byte capture skipped: {e}")
+
+    # 3c. Dynamic capture for xxxx16 (espbrightori / espbrightmod)
+    try:
+        cur16 = pm.read_bytes(scanner.base + g["xxxx16"], 8)
+        if cur16[:5] == b"\xf3\x44\x0f\x10\x1d":
+            g["zzzz5"] = int.from_bytes(cur16, "little")
+            g["zzzz6"] = g["zzzz5"] + 0x40000000000
+            print(f"[CORE] xxxx16 bytes captured -> zzzz5={hex(g['zzzz5'])}, zzzz6={hex(g['zzzz6'])}")
+    except Exception as e:
+        print(f"[CORE] xxxx16 byte capture skipped: {e}")
 
     # 4. Dynamic structure shift check for movement offsets (xxxx30 - xxxx35)
     try:
