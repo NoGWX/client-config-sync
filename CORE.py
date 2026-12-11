@@ -1,4 +1,4 @@
-# SIG:2e15638c0fa443a03768bcd295dad0900756c4b5ce80f469c800084aecda410d
+# SIG:aa958e2bb3484e23bd91b8ef1f33d79752f73c6c9d3cb706bc292c0f36ee42d7
 import os
 import psutil
 import pymem
@@ -81,8 +81,8 @@ xxxx56 = [32]                 # playerfov_offset_mem2 / _min
 # ==============================================================================
 zzzz1  = 8493291127782557243
 zzzz2  = 8493291127782555705
-zzzz3  = 2958583480223761423
-zzzz4  = 2958583480223892751
+zzzz3  = 2958583480223892495  # 0F 84 15 01 00 00 0F 29
+zzzz4  = 2958742426706710672  # 90 90 90 90 90 90 0F 29
 zzzz5  = 6368300004646274291
 zzzz6  = 6368304402692785395
 zzzz7  = 1517730614438924275
@@ -392,6 +392,17 @@ def resolve_all_offsets():
             print(f"[CORE] {var_name:<6} -> {hex(addr)}")
         else:
             print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(g[var_name])}")
+
+    # 3b. Dynamic capture for xxxx15 (nametagori / nametagmod) to prevent jump-offset drift
+    try:
+        cur15 = pm.read_bytes(scanner.base + g["xxxx15"], 8)
+        if cur15[:2] == b"\x0f\x84":
+            g["zzzz3"] = int.from_bytes(cur15, "little")
+            # 6x NOP + keep trailing 2 bytes (0F 29)
+            g["zzzz4"] = int.from_bytes(b"\x90" * 6 + cur15[6:8], "little")
+            print(f"[CORE] xxxx15 bytes captured -> zzzz3={hex(g['zzzz3'])}, zzzz4={hex(g['zzzz4'])}")
+    except Exception as e:
+        print(f"[CORE] xxxx15 byte capture skipped: {e}")
 
     # 4. Dynamic structure shift check for movement offsets (xxxx30 - xxxx35)
     try:
