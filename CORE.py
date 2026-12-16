@@ -1,8 +1,12 @@
-# SIG:8515eacf6b2fa5b77b939276b6c0478c76c480ff7e968206b58ef13f7331a036
+# SIG:20661ad50c1ade97b3f5e7aa899b9130e0b5c300e93d8c15c70532045a185455
+"""Core memory offsets, AoB signatures, and runtime offset resolution for GW2X."""
+
 import os
+
 import psutil
 import pymem
 from win32api import GetFileVersionInfo, HIWORD, LOWORD
+
 from pattern_scanner import GW2PatternScanner
 
 # ==============================================================================
@@ -31,8 +35,9 @@ xxxx20 = 0x970BC2    # mprdr (Map Radar)
 xxxx21 = 0x3B12D7    # objjeneng (Object ESP Name)
 xxxx22 = 0x3B14CA    # objdarah (Object ESP HP)
 xxxx23 = 0x97094D    # anglersense (Fishing Angler Sense)
-xxxx24 = 0x0         # proskiff (unused)
+xxxx24 = 0x0         # proskiff (kept for client compatibility)
 xxxx25 = 0x028B0D98  # life_base_addr
+xxxx57 = 0x0283435C  # cam_fwd_addr (CView forward vector)
 
 # ==============================================================================
 # 2. Structure & Pointer-Chain Offsets (Remote-updatable for GW2X.py)
@@ -125,8 +130,17 @@ messagex = "Version mismatch"
 LWS4_EOD_AND_SOTO_MAP_LIST = []
 pvp_pve_map = []
 
+SKYSCALE_ORIG_BYTES = b"\xf3\x0f\x11\x49\x04"
+SKYSCALE_NOP_BYTES = b"\x90\x90\x90\x90\x90"
+SKYSCALE_AOB_PATTERN = (
+    "0F 28 D9 0F 28 C1 F3 0F 5C C2 0F 2F C2 72 06 F3 0F 11 49 04 C3 F3 0F 11 59 04 C3"
+)
+SKYSCALE_PATCH_OFFSET = 15
+MATH_ASSERT_PATTERN = "41 B8 4A 01 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ??"
+
 
 def _detect_gw2_version(fallback: str = "1.0.0.1") -> str:
+    """Read the running Guild Wars 2 executable version or return the fallback."""
     for proc in psutil.process_iter(["name", "exe"]):
         if proc.info["name"] == "Gw2-64.exe" and proc.info["exe"]:
             info = GetFileVersionInfo(os.path.abspath(proc.info["exe"]), "\\")
@@ -333,126 +347,168 @@ POINTER_SIGNATURES = {
     "xxxx11": ("48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 20 5B E9 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??", 3, 7, 0xe8),
     "xxxx12": ("03 48 8B 0D ?? ?? ?? ?? 48 89 6C 24 58 48", 4, 8, 0x0),
     "xxxx25": ("48 89 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B D8 E8 ?? ?? ?? ?? 3B D8 75 07 E8 ?? ?? ?? ?? EB 05 E8 E6", 3, 7, 0x0),
+    "xxxx57": ("F2 0F 10 01 F2 0F 11 05 ?? ?? ?? ?? 8B 41 08 83 0D ?? ?? ?? ?? 01 89 05", 8, 12, 0x0),
 }
 
 
 # ==============================================================================
-# 6. Runtime Offset Resolution
+# 6. Runtime Offset Resolution Helpers & Entry Point
 # ==============================================================================
-def resolve_all_offsets():
-    try:
-        pm = pymem.Pymem("Gw2-64.exe")
-        scanner = GW2PatternScanner(pm)
-    except Exception as e:
-        print(f"[CORE] Scanner inactive (GW2 not running? Using fallback offsets): {e}")
-        return
+def _resolve_skyscale_offset(pm: pymem.Pymem, scanner: GW2PatternScanner, globals_map: dict) -> int:
+    """Verify or auto-scan xxxx2 (critical Skyscale startup check)."""
+    current_bytes = pm.read_bytes(scanner.base + globals_map["xxxx2"], 5)
+    if current_bytes in (SKYSCALE_ORIG_BYTES, SKYSCALE_NOP_BYTES):
+        print(f"[CORE] xxxx2  -> {hex(globals_map['xxxx2'])} (5-byte verified)")
+        return 1
 
-    g = globals()
-    ok_count = 0
-
-    # 1. Validate & auto-scan xxxx2 (Skyscale startup check, 5-byte verification)
-    sky_orig_bytes = b"\xf3\x0f\x11\x49\x04"   # movss [rcx+04], xmm1
-    sky_patch_bytes = b"\x90\x90\x90\x90\x90"  # 5x nop
-
-    cur_sky = pm.read_bytes(scanner.base + g["xxxx2"], 5)
-    if cur_sky in (sky_orig_bytes, sky_patch_bytes):
-        ok_count += 1
-        print(f"[CORE] xxxx2  -> {hex(g['xxxx2'])} (5-byte verified)")
-    else:
-        cands = scanner.scan_all_matches(
-            "0F 28 D9 0F 28 C1 F3 0F 5C C2 0F 2F C2 72 06 F3 0F 11 49 04 C3 F3 0F 11 59 04 C3"
+    candidates = scanner.scan_all_matches(SKYSCALE_AOB_PATTERN)
+    if candidates:
+        best_match = (
+            min(candidates, key=lambda addr: abs((addr + SKYSCALE_PATCH_OFFSET) - globals_map["xxxx2"]))
+            + SKYSCALE_PATCH_OFFSET
         )
-        if cands:
-            best_cand = min(cands, key=lambda c: abs((c + 15) - g["xxxx2"])) + 15
-            g["xxxx2"] = best_cand
-            ok_count += 1
-            print(f"[CORE] xxxx2  -> {hex(best_cand)} (Unique Skyscale Auto-Scan)")
-        else:
-            reason = f"Invalid bytes ({cur_sky.hex(' ').upper()} instead of F3 0F 11 49 04) & 0 AoB matches"
-            failed_offsets.append(("xxxx2", reason, []))
-            print(f"[CORE] xxxx2  -> ERROR ({reason})")
+        globals_map["xxxx2"] = best_match
+        print(f"[CORE] xxxx2  -> {hex(best_match)} (Unique Skyscale Auto-Scan)")
+        return 1
 
-    # 2. Dynamic data pointers (incl. xxxx1, xxxx9, xxxx11)
-    for var_name, (pat, disp_off, instr_len, delta) in POINTER_SIGNATURES.items():
-        addr, status, _ = scanner.diagnose_rip_pointer(pat, disp_off, instr_len, delta)
+    reason = f"Invalid bytes ({current_bytes.hex(' ').upper()} instead of F3 0F 11 49 04) & 0 AoB matches"
+    failed_offsets.append(("xxxx2", reason, []))
+    print(f"[CORE] xxxx2  -> ERROR ({reason})")
+    return 0
+
+
+def _resolve_signature_entries(
+    signatures: dict,
+    diagnose_fn,
+    globals_map: dict,
+    extra_info_fn=None,
+) -> int:
+    """Resolve a signature table via scanner diagnostics and update globals in place."""
+    resolved_count = 0
+    for var_name, sig_args in signatures.items():
+        addr, status, _ = diagnose_fn(*sig_args)
         if addr:
-            g[var_name] = addr
-            ok_count += 1
-            extra_info = f" (Value={pm.read_int(scanner.base + addr)})" if var_name == "xxxx9" else ""
+            globals_map[var_name] = addr
+            resolved_count += 1
+            extra_info = extra_info_fn(var_name, addr) if extra_info_fn else ""
             print(f"[CORE] {var_name:<6} -> {hex(addr)}{extra_info}")
         else:
-            print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(g[var_name])}")
+            print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(globals_map[var_name])}")
+    return resolved_count
 
-    # 3. Dynamic code patches
-    for var_name, (pat, patch_off, extra) in CODE_SIGNATURES.items():
-        addr, status, _ = scanner.diagnose_code_offset(pat, patch_off, extra)
-        if addr:
-            g[var_name] = addr
-            ok_count += 1
-            print(f"[CORE] {var_name:<6} -> {hex(addr)}")
-        else:
-            print(f"[CORE] {var_name:<6} -> ERROR ({status}) | Fallback: {hex(g[var_name])}")
 
-    # 3b. Dynamic capture for xxxx15 (nametagori / nametagmod) to prevent jump-offset drift
+def _capture_dynamic_patch(
+    pm: pymem.Pymem,
+    base_addr: int,
+    globals_map: dict,
+    offset_key: str,
+    expected_prefix: bytes,
+    orig_key: str,
+    mod_key: str,
+    build_mod_val,
+) -> None:
+    """Capture original instruction bytes at runtime to avoid relative-offset drift."""
     try:
-        cur15 = pm.read_bytes(scanner.base + g["xxxx15"], 8)
-        if cur15[:2] == b"\x0f\x84":
-            g["zzzz3"] = int.from_bytes(cur15, "little")
-            # 6x NOP + keep trailing 2 bytes (0F 29)
-            g["zzzz4"] = int.from_bytes(b"\x90" * 6 + cur15[6:8], "little")
-            print(f"[CORE] xxxx15 bytes captured -> zzzz3={hex(g['zzzz3'])}, zzzz4={hex(g['zzzz4'])}")
-    except Exception as e:
-        print(f"[CORE] xxxx15 byte capture skipped: {e}")
+        raw_bytes = pm.read_bytes(base_addr + globals_map[offset_key], 8)
+        if raw_bytes.startswith(expected_prefix):
+            orig_val = int.from_bytes(raw_bytes, "little")
+            globals_map[orig_key] = orig_val
+            globals_map[mod_key] = build_mod_val(raw_bytes, orig_val)
+            print(f"[CORE] {offset_key} bytes captured -> {orig_key}={hex(globals_map[orig_key])}, {mod_key}={hex(globals_map[mod_key])}")
+    except Exception as exc:
+        print(f"[CORE] {offset_key} byte capture skipped: {exc}")
 
-    # 3c. Dynamic capture for xxxx16 (espbrightori / espbrightmod)
+
+def _adjust_movement_structure_shift(pm: pymem.Pymem, base_addr: int, globals_map: dict) -> None:
+    """Detect struct-layout shifts and realign movement offsets xxxx30-xxxx35."""
     try:
-        cur16 = pm.read_bytes(scanner.base + g["xxxx16"], 8)
-        if cur16[:5] == b"\xf3\x44\x0f\x10\x1d":
-            g["zzzz5"] = int.from_bytes(cur16, "little")
-            g["zzzz6"] = g["zzzz5"] + 0x40000000000
-            print(f"[CORE] xxxx16 bytes captured -> zzzz5={hex(g['zzzz5'])}, zzzz6={hex(g['zzzz6'])}")
-    except Exception as e:
-        print(f"[CORE] xxxx16 byte capture skipped: {e}")
+        ptr = pm.read_ulonglong(base_addr + globals_map["xxxx1"])
+        for offset in (152, 56, 80):
+            ptr = pm.read_ulonglong(ptr + offset)
 
-    # 4. Dynamic structure shift check for movement offsets (xxxx30 - xxxx35)
-    try:
-        ptr = pm.read_ulonglong(scanner.base + g["xxxx1"])
-        for off in (152, 56, 80):
-            ptr = pm.read_ulonglong(ptr + off)
-
-        base_grav = g["xxxx30"][-1]  # Default: 724
-        if abs(pm.read_float(ptr + base_grav) - (-40.625)) >= 0.01:
-            for test_off in range(500, 1050, 4):
-                if abs(pm.read_float(ptr + test_off) - (-40.625)) < 0.01:
-                    spd = pm.read_float(ptr + test_off + 36)
-                    if 8.5 <= spd <= 15.0:
-                        shift = test_off - base_grav
-                        for var in ("xxxx30", "xxxx31", "xxxx32", "xxxx33", "xxxx34", "xxxx35"):
-                            g[var][-1] += shift
+        base_gravity_offset = globals_map["xxxx30"][-1]
+        if abs(pm.read_float(ptr + base_gravity_offset) - (-40.625)) >= 0.01:
+            for candidate_offset in range(500, 1050, 4):
+                if abs(pm.read_float(ptr + candidate_offset) - (-40.625)) < 0.01:
+                    walk_speed = pm.read_float(ptr + candidate_offset + 36)
+                    if 8.5 <= walk_speed <= 15.0:
+                        shift = candidate_offset - base_gravity_offset
+                        for var_name in ("xxxx30", "xxxx31", "xxxx32", "xxxx33", "xxxx34", "xxxx35"):
+                            globals_map[var_name][-1] += shift
                         print(f"[CORE] Movement shift detected ({shift:+d} bytes) -> xxxx30..35 adjusted.")
                         break
     except Exception:
         pass
 
-    # 5. Prevent fatal UI Math.h(330) assertion crash when Entity ESP + Show Ally Names exceed [0.0f, 1.0f]
+
+def _patch_math_assert_guard(pm: pymem.Pymem, scanner: GW2PatternScanner) -> None:
+    """NOP Math.h(330) assertion calls triggered when ESP values exceed [0.0f, 1.0f]."""
     try:
-        math_assert_sig = (
-            "41 B8 4A 01 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ??"
-        )
-        m_hits = scanner.scan_all_matches(math_assert_sig)
-        nop5 = bytes([0x90]) * 5
-        patched = 0
-        for hit in m_hits:
+        assert_hits = scanner.scan_all_matches(MATH_ASSERT_PATTERN)
+        nop_slide = bytes([0x90]) * 5
+        patched_count = 0
+        for hit in assert_hits:
             call_addr = scanner.base + hit + 20
-            cur_call = pm.read_bytes(call_addr, 5)
-            if cur_call[0] == 0xE8:
-                pm.write_bytes(call_addr, nop5, 5)
-                patched += 1
-            elif cur_call == nop5:
-                patched += 1
-        print(f"[CORE] Math.h(330) assert guard active on {patched}/{len(m_hits)} site(s)")
-    except Exception as e:
-        print(f"[CORE] Math.h(330) assert guard skipped: {e}")
+            current_call = pm.read_bytes(call_addr, 5)
+            if current_call[0] == 0xE8:
+                pm.write_bytes(call_addr, nop_slide, 5)
+                patched_count += 1
+            elif current_call == nop_slide:
+                patched_count += 1
+        print(f"[CORE] Math.h(330) assert guard active on {patched_count}/{len(assert_hits)} site(s)")
+    except Exception as exc:
+        print(f"[CORE] Math.h(330) assert guard skipped: {exc}")
+
+
+def resolve_all_offsets() -> None:
+    """Scan the running Guild Wars 2 process and update all runtime offsets."""
+    try:
+        pm = pymem.Pymem("Gw2-64.exe")
+        scanner = GW2PatternScanner(pm)
+    except Exception as exc:
+        print(f"[CORE] Scanner inactive (GW2 not running? Using fallback offsets): {exc}")
+        return
+
+    globals_map = globals()
+    ok_count = _resolve_skyscale_offset(pm, scanner, globals_map)
+
+    ok_count += _resolve_signature_entries(
+        POINTER_SIGNATURES,
+        scanner.diagnose_rip_pointer,
+        globals_map,
+        extra_info_fn=lambda name, addr: f" (Value={pm.read_int(scanner.base + addr)})" if name == "xxxx9" else "",
+    )
+    ok_count += _resolve_signature_entries(
+        CODE_SIGNATURES,
+        scanner.diagnose_code_offset,
+        globals_map,
+    )
+
+    # Preserve relative jump displacement for ESP nametags (xxxx15)
+    _capture_dynamic_patch(
+        pm,
+        scanner.base,
+        globals_map,
+        offset_key="xxxx15",
+        expected_prefix=b"\x0f\x84",
+        orig_key="zzzz3",
+        mod_key="zzzz4",
+        build_mod_val=lambda raw, _orig: int.from_bytes(b"\x90" * 6 + raw[6:8], "little"),
+    )
+    # Preserve RIP-relative operand for ESP brightness (xxxx16)
+    _capture_dynamic_patch(
+        pm,
+        scanner.base,
+        globals_map,
+        offset_key="xxxx16",
+        expected_prefix=b"\xf3\x44\x0f\x10\x1d",
+        orig_key="zzzz5",
+        mod_key="zzzz6",
+        build_mod_val=lambda _raw, orig: orig + 0x40000000000,
+    )
+
+    _adjust_movement_structure_shift(pm, scanner.base, globals_map)
+    _patch_math_assert_guard(pm, scanner)
 
     total = 1 + len(POINTER_SIGNATURES) + len(CODE_SIGNATURES)
     print(f"\n[CORE] Overall status: {ok_count}/{total} offsets ready.")
